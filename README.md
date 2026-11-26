@@ -1,70 +1,119 @@
 # ML Projects
 
-A collection of end-to-end machine learning notebooks — from EDA and feature engineering through model comparison, hyperparameter tuning, and blended ensembles. Each project follows a consistent workflow: understand the data, engineer features without leakage, compare multiple model families, tune the strongest candidates, and ship a final model chosen on out-of-fold/held-out performance rather than assumption.
+A collection of end-to-end machine learning notebooks. Each one goes from first look at the data, through cleaning and feature engineering, to comparing several models, tuning the best ones and writing a competition submission.
+
+The notebooks are written to be read from top to bottom. Each step has a short explanation, the code uses descriptive names, and the settings are collected near the top.
+
+---
 
 ## Projects
 
-### 1. [Customer Churn Prediction](./customer_churn_prediction.ipynb)
-Predicts whether a bank customer will exit, evaluated on **F1 score**.
+| # | Project | Task | Metric | Final model |
+|---|---|---|---|---|
+| 1 | [Customer Churn Prediction](./customer_churn_prediction.ipynb) | Will a bank customer leave? (classification) | F1 score | Blend of 4 boosting models |
+| 2 | [Flight Ticket Price Prediction](./flight_price_pridiction.ipynb) | Predict a ticket price (regression) | R² | Best feature-engineered model or blend |
+| 3 | [Heavy Equipment Selling Price Prediction](./heavy_equipment_price_prediction.ipynb) | Predict a machine's resale price (regression) | RMSLE | Blend of tuned LightGBM and XGBoost |
+| 4 | [Mushroom Classification](./mushroom_classification.ipynb) | Edible or poisonous? (classification) | Accuracy | Tuned LightGBM pipeline |
 
-- Full EDA: data types, descriptive statistics, missing values, duplicates, and outliers, each with a documented handling decision (e.g. plausible outliers retained for tree models, missing-indicator flags added where missingness itself carries signal).
-- Feature engineering: ratio/interaction features, group-mean deviations, frequency encoding, and out-of-fold target encoding for `last_name`.
-- **7 baseline models** compared (Logistic Regression, KNN, Naive Bayes, Decision Tree, Random Forest, Gradient Boosting, XGBoost), with **3 tuned** via `RandomizedSearchCV`.
-- **Final model:** a 5-fold out-of-fold blended ensemble of 4 boosting families (HistGradientBoosting, LightGBM, XGBoost, CatBoost), with blend weights and decision threshold optimized directly against F1 — OOF F1 ≈ 0.66, vs. ≈ 0.61–0.62 for the best single-split model.
+---
+
+### 1. Customer Churn Prediction
+
+[Open notebook](./customer_churn_prediction.ipynb)
+
+Predicts whether a bank customer will leave (`exit_status`). Only about 21% of customers leave, so the notebook uses **F1 score** instead of accuracy.
+
+- **Data checks:** column types, descriptive statistics, missing values, duplicates and outliers. Each has a written decision (for example, outliers are kept because they are realistic and tree models cope with them).
+- **Features:** missing-value flags, ratios and combinations of columns, comparisons with group averages, frequency counts, and a leak-safe target encoding of `last_name`.
+- **Models:** 7 model types compared on a validation split, with Random Forest, Gradient Boosting and XGBoost tuned using `RandomizedSearchCV`.
+- **Final model:** HistGradientBoosting, LightGBM, XGBoost and CatBoost trained with 5-fold cross-validation. The blend weights and the decision threshold are chosen to maximise F1.
+- **Result:** the best single-split model reaches an F1 of about 0.61 to 0.62. The final blend reaches an out-of-fold F1 of about 0.66.
 
 **Stack:** pandas, scikit-learn, XGBoost, LightGBM, CatBoost
 
 ---
 
-### 2. [Flight Ticket Price Prediction](./flight_price_pridiction.ipynb)
-Predicts flight ticket prices from airline, route, timing, stops, class, duration, and days-left-to-departure, evaluated on **R²**.
+### 2. Flight Ticket Price Prediction
 
-- EDA surfaces a strongly right-skewed, bimodal price distribution driven by the Business/Economy split, plus a corrupted `flight` column (`0.00E+00` spreadsheet artifacts) handled explicitly.
-- Baseline pipeline: `StandardScaler` + `OneHotEncoder`/`OrdinalEncoder` inside a single `ColumnTransformer`, fit only on the training split to avoid leakage.
-- **10 models** trained across linear, distance-based, and boosted-tree families, with **3 tuned** (XGBoost, LightGBM, CatBoost) — baseline models top out around R² ≈ 0.97.
-- **Going further:** leak-safe target (mean) encoding for the high-cardinality `flight` code and an engineered `route` feature, then a blend of the tuned boosted trees — pushes validation **R² past 0.98**.
+[Open notebook](./flight_price_pridiction.ipynb)
+
+Predicts the ticket price from the airline, route, timing, stops, class, duration and days left before departure.
+
+- **Data checks:** price is strongly right-skewed with two humps (Economy and Business). The `flight` column contains damaged values (`0.00E+00`, a spreadsheet artefact) that are handled explicitly.
+- **Baseline pipeline:** `StandardScaler`, `OneHotEncoder` and `OrdinalEncoder` inside one `ColumnTransformer`, learned from the training split only.
+- **Models:** 10 models (linear, distance-based and tree-based), with XGBoost, LightGBM and CatBoost tuned. The baselines reach an R² of about 0.97.
+- **Going further:** a `route` feature and leak-safe target encoding of `flight` and `route`, then a blend of the tuned boosted trees. This lifts the validation R² above 0.98.
 
 **Stack:** pandas, scikit-learn, XGBoost, LightGBM, CatBoost
 
 ---
 
-### 3. [Heavy Equipment Selling Price Prediction](./heavy_equipment_price_prediction.ipynb)
-Predicts resale price of heavy equipment (bulldozers/construction machinery), evaluated on **RMSLE**.
+### 3. Heavy Equipment Selling Price Prediction
 
-- EDA-driven preprocessing: right-skewed target modeled as `log1p(TargetValue)`; sentinel/placeholder values (e.g. `ManufactureYear < 1900`, zero-hour meters) masked to NaN before feature derivation.
-- High-cardinality categoricals (`AssetID`, `Spec_FullDescriptor`, etc.) handled via frequency encoding and leak-safe K-Fold target encoding instead of one-hot.
-- Feature engineering guided directly by EDA insights: date-derived features, `AssetAge`, `HoursPerYear`, cyclical month encoding, and target-encoded interaction columns.
-- **7 models built in stages:** Ridge baseline, LightGBM, XGBoost, tuned versions of all three, and a final weighted ensemble of the best two by OOF RMSLE.
-- Includes a dedicated feature-importance analysis (LightGBM split-gain) and residual/error analysis to identify systematic failure modes beyond the aggregate metric.
+[Open notebook](./heavy_equipment_price_prediction.ipynb)
+
+Predicts the resale price of used heavy equipment (bulldozers and construction machines).
+
+- **Cleaning guided by the EDA:** the price is modelled as `log1p(TargetValue)`, and placeholder values (`ManufactureYear < 1900`, zero operating hours) are turned into missing values.
+- **Encoding:** columns with a huge number of different values (`AssetID`, `Spec_FullDescriptor`, ...) use frequency encoding and out-of-fold target encoding instead of one-hot encoding.
+- **Features:** date features, machine age, usage per year, numbers found inside text columns, and combined category columns.
+- **Models (7):** Ridge baseline, LightGBM and XGBoost, tuned versions of all three, and a final weighted blend of the tuned LightGBM and XGBoost. All are compared on the same 5 folds.
+- **Analysis:** feature importances and an error analysis (residual plots and the worst predictions) show where the model is weakest.
 
 **Stack:** pandas, scikit-learn, XGBoost, LightGBM
 
 ---
 
-### 4. [Mushroom Classification](./mushroom_classification.ipynb)
-Predicts whether a mushroom is edible or poisonous from its physical and categorical attributes, evaluated on **accuracy**.
+### 4. Mushroom Classification
 
-- EDA covering dtypes, descriptive statistics, missing values (with an explicit `"missing"` category where missingness itself correlates with class), duplicates, and outlier bounds via IQR.
-- Feature handling guided by train/test overlap checks — `habitat` dropped entirely after finding zero category overlap between splits, since it carries no transferable signal.
-- **8 baseline models** compared (Logistic Regression, KNN, Decision Tree, Random Forest, Gradient Boosting, XGBoost, LightGBM, CatBoost) via 5-fold stratified CV, with **3 tuned** (Random Forest, XGBoost, LightGBM) via `GridSearchCV`.
-- **Final model:** tuned LightGBM pipeline, used to generate the competition submission.
+[Open notebook](./mushroom_classification.ipynb)
+
+Predicts whether a mushroom is edible or poisonous from its physical and categorical attributes.
+
+- **Data checks:** column types, missing values (kept as their own `"missing"` category because missingness is linked to the class), duplicates and outliers.
+- **Feature decisions:** `habitat` is dropped because train and test share no category values, and `veil-type` is dropped because it is constant.
+- **Models:** 8 models compared with 5-fold stratified cross-validation, with Random Forest, XGBoost and LightGBM tuned using `GridSearchCV`.
+- **Result:** every model reaches a cross-validated accuracy of 1.0. The tuned LightGBM pipeline is used for the submission.
 
 **Stack:** pandas, scikit-learn, XGBoost, LightGBM, CatBoost
 
 ---
 
-## Common approach across projects
+## What the projects have in common
 
-- **Leak-safe preprocessing:** all imputation, scaling, and target-encoding statistics are fit on training data only and applied to validation/test.
-- **Multiple model families compared** (linear, distance-based, tree/boosting) before committing to a final approach, with reasoning tied back to EDA insights rather than assumed.
-- **Hyperparameter tuning** via `RandomizedSearchCV`/`GridSearchCV` on the strongest candidates.
-- **Final model selected empirically** — usually a blended/ensembled model validated with out-of-fold or held-out cross-validation, chosen over single models where it measurably outperforms them.
+- **No data leakage:** fill values, scalers and target encodings are learned from training data only and then applied to validation and test data.
+- **Several model families are compared** (linear, distance-based, tree-based and boosting) before choosing a final approach.
+- **Tuning** with `RandomizedSearchCV` or `GridSearchCV` on the strongest candidates.
+- **The final model is chosen from measured scores**, usually with cross-validation, and often as a blend of models.
+
+## Getting started
+
+### Requirements
+
+- Python 3.10 or newer
+
+```
+pip install pandas numpy scikit-learn xgboost lightgbm catboost matplotlib seaborn jupyter
+```
+
+### Running a notebook
+
+1. Download the competition files (`train.csv`, `test.csv` and `sample_submission.csv`).
+2. Check where the notebook reads its data:
+   - The **churn** and **flight** notebooks read `train.csv` and `test.csv` from the folder the notebook is in.
+   - The **mushroom** and **heavy equipment** notebooks were run on Kaggle and read from `/kaggle/input/...`. Change `DATA_DIR` in the first data-loading cell to your own folder.
+3. Run all cells from top to bottom. Each notebook writes a `submission.csv` in the current folder.
+
+Notes:
+- The saved notebooks contain no outputs, so you will see the results when you run them.
+- The churn notebook saves the predictions of its final models to `cache_*.npy` files and loads them on later runs instead of retraining. Delete those files to retrain.
+- In the heavy equipment notebook, set `RUN_TUNING = False` to skip the slow hyperparameter search and use saved settings.
 
 ## Tech stack
 
-Python · pandas · NumPy · scikit-learn · XGBoost · LightGBM · CatBoost · Matplotlib · Seaborn
+Python, pandas, NumPy, scikit-learn, XGBoost, LightGBM, CatBoost, Matplotlib, Seaborn
 
-## Repo structure
+## Repository structure
 
 ```
 .
@@ -74,11 +123,3 @@ Python · pandas · NumPy · scikit-learn · XGBoost · LightGBM · CatBoost · 
 ├── mushroom_classification.ipynb
 └── README.md
 ```
-
-## Setup
-
-```bash
-pip install pandas numpy scikit-learn xgboost lightgbm catboost matplotlib seaborn
-```
-
-Each notebook is self-contained — open it in Jupyter and run top to bottom.
